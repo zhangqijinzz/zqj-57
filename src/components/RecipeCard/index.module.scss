@@ -6,10 +6,32 @@
   overflow: hidden;
   box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
   transition: all $transition-base;
+  margin-bottom: $spacing-lg;
+  position: relative;
 
   &:active {
     transform: scale(0.98);
     opacity: 0.9;
+  }
+
+  &.highlight {
+    animation: highlightPulse 1.5s ease-in-out 3;
+  }
+
+  &.isNew {
+    border: 4rpx solid $color-energy;
+    box-shadow: 0 4rpx 32rpx rgba($color-energy, 0.4);
+  }
+}
+
+@keyframes highlightPulse {
+  0%, 100% {
+    box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.3);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 4rpx 32rpx rgba($color-energy, 0.6);
+    transform: scale(1.01);
   }
 }
 
@@ -43,6 +65,23 @@
 
     &.energy {
       background: linear-gradient(135deg, $color-warning 0%, #FBBF24 100%);
+    }
+  }
+
+  .newBadge {
+    position: absolute;
+    top: $spacing-md;
+    right: $spacing-md;
+    transform: translateX(-88rpx);
+    background: linear-gradient(135deg, $color-error 0%, #F87171 100%);
+    padding: 4rpx 14rpx;
+    border-radius: $radius-xs;
+
+    .newBadgeText {
+      font-size: 20rpx;
+      color: $color-text-white;
+      font-weight: $font-weight-bold;
+      letter-spacing: 1rpx;
     }
   }
 

@@ -37,6 +37,9 @@ const RecipesPage: React.FC = () => {
   const [shareDescription, setShareDescription] = useState('');
   const [shareImage, setShareImage] = useState<string>('');
   const [localRecipes, setLocalRecipes] = useState<Recipe[]>(recipes);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [lastSharedId, setLastSharedId] = useState<string>('');
+  const [switchInfo, setSwitchInfo] = useState<{ stage: string; category: string } | null>(null);
   const { currentStage, stageLabels } = useAppStore();
 
   const filterRecipes = useCallback(() => {
@@ -149,7 +152,7 @@ const RecipesPage: React.FC = () => {
       return;
     }
 
-    const newRecipe: Recipe = {
+    const sharedRecipe: Recipe = {
       id: Date.now().toString(),
       name: '食堂分享',
       description: shareDescription,
@@ -168,17 +171,63 @@ const RecipesPage: React.FC = () => {
       },
       likes: 0,
       isShared: true,
+      isNew: true,
     };
 
-    setLocalRecipes([newRecipe, ...localRecipes]);
+    const newRecipeId = sharedRecipe.id;
+    setLastSharedId(newRecipeId);
+
+    const updatedRecipes = localRecipes.map((r) => ({ ...r, isNew: false }));
+    setLocalRecipes([sharedRecipe, ...updatedRecipes]);
+
+    let stageSwitched = false;
+    let categorySwitched = false;
+    let targetStage: NightShiftStage | 'all' = activeStage;
+    let targetCategory: string = activeCategory;
+
+    if (activeStage !== 'all' && activeStage !== currentStage) {
+      targetStage = currentStage;
+      stageSwitched = true;
+    }
+
+    if (activeCategory !== 'all' && activeCategory !== 'energy') {
+      targetCategory = 'all';
+      categorySwitched = true;
+    }
+
+    if (stageSwitched || categorySwitched) {
+      setSwitchInfo({
+        stage: stageSwitched ? stageLabels[currentStage] : '',
+        category: categorySwitched ? '全部' : '',
+      });
+    } else {
+      setSwitchInfo(null);
+    }
+
+    if (stageSwitched) {
+      setActiveStage(targetStage);
+    }
+    if (categorySwitched) {
+      setActiveCategory(targetCategory);
+    }
+
     setShowShareModal(false);
     setShareDescription('');
     setShareImage('');
 
-    Taro.showToast({
-      title: '分享成功！',
-      icon: 'success',
-    });
+    setShowSuccessModal(true);
+
+    setTimeout(() => {
+      setLocalRecipes((prev) =>
+        prev.map((r) => (r.id === newRecipeId ? { ...r, isNew: false } : r))
+      );
+      setLastSharedId('');
+    }, 8000);
+  };
+
+  const handleCloseSuccessModal = () => {
+    setShowSuccessModal(false);
+    setSwitchInfo(null);
   };
 
   const handlePullDownRefresh = () => {
@@ -268,7 +317,12 @@ const RecipesPage: React.FC = () => {
       <View className={styles.recipeList}>
         {filteredRecipes.length > 0 ? (
           filteredRecipes.map((recipe) => (
-            <RecipeCard key={recipe.id} recipe={recipe} onClick={handleRecipeClick} />
+            <RecipeCard
+              key={recipe.id}
+              recipe={recipe}
+              onClick={handleRecipeClick}
+              isHighlight={recipe.id === lastSharedId}
+            />
           ))
         ) : (
           <View className={styles.emptyState}>
@@ -290,6 +344,17 @@ const RecipesPage: React.FC = () => {
             <Text className={styles.modalDesc}>
               分享你今天的宵夜/早餐，让更多工友看到
             </Text>
+
+            <View className={styles.stageHint}>
+              <Text className={styles.stageHintIcon}>📍</Text>
+              <Text className={styles.stageHintText}>
+                将加入「
+                <Text className={styles.stageHintStage}>{stageLabels[currentStage]}</Text>
+                」推荐 · 「
+                <Text className={styles.stageHintCategory}>能量</Text>
+                」分类
+              </Text>
+            </View>
             
             {shareImage ? (
               <View className={styles.imagePreview} onClick={handleChooseImage}>
@@ -326,6 +391,61 @@ const RecipesPage: React.FC = () => {
                 <Text>分享</Text>
               </Button>
             </View>
+          </View>
+        </View>
+      )}
+
+      {showSuccessModal && (
+        <View className={styles.successModal}>
+          <View className={styles.successContent}>
+            <View className={styles.successIconWrap}>
+              <Text className={styles.successIcon}>🎉</Text>
+            </View>
+            <Text className={styles.successTitle}>分享成功！</Text>
+            
+            <View className={styles.successInfo}>
+              <View className={styles.successInfoItem}>
+                <Text className={styles.successInfoIcon}>📍</Text>
+                <Text className={styles.successInfoLabel}>已加入「</Text>
+                <Text className={styles.successInfoValue}>{stageLabels[currentStage]}</Text>
+                <Text className={styles.successInfoLabel}>」推荐</Text>
+              </View>
+              <View className={styles.successInfoItem}>
+                <Text className={styles.successInfoIcon}>🏷️</Text>
+                <Text className={styles.successInfoLabel}>分类：</Text>
+                <Text className={styles.successInfoValue}>能量 ⚡</Text>
+              </View>
+            </View>
+
+            {switchInfo && (switchInfo.stage || switchInfo.category) ? (
+              <View className={styles.switchTip}>
+                <Text className={styles.switchTipIcon}>🔄</Text>
+                <View className={styles.switchTipTextWrap}>
+                  <Text className={styles.switchTipTitle}>已自动调整筛选</Text>
+                  <Text className={styles.switchTipDesc}>
+                    {switchInfo.stage
+                      ? `阶段切换为「${switchInfo.stage}」`
+                      : ''}
+                    {switchInfo.stage && switchInfo.category ? ' · ' : ''}
+                    {switchInfo.category
+                      ? `分类切换为「${switchInfo.category}」`
+                      : ''}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View className={styles.highlightTip}>
+              <Text className={styles.highlightTipIcon}>✨</Text>
+              <Text className={styles.highlightTipText}>新分享的内容已高亮显示，8秒后自动取消</Text>
+            </View>
+
+            <Button
+              className={classnames(styles.btn, styles.submit, styles.successBtn)}
+              onClick={handleCloseSuccessModal}
+            >
+              <Text>确认查看</Text>
+            </Button>
           </View>
         </View>
       )}

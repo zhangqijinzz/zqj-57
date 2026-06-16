@@ -7,16 +7,20 @@ import type { Recipe } from '@/types';
 interface RecipeCardProps {
   recipe: Recipe;
   onClick?: (recipe: Recipe) => void;
+  isHighlight?: boolean;
 }
 
-const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onClick }) => {
+const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onClick, isHighlight }) => {
   const handleClick = () => {
     console.log('[RecipeCard] 点击食谱:', recipe.id, recipe.name);
     onClick?.(recipe);
   };
 
   return (
-    <View className={styles.card} onClick={handleClick}>
+    <View
+      className={classnames(styles.card, isHighlight && styles.highlight, recipe.isNew && styles.isNew)}
+      onClick={handleClick}
+    >
       <View className={styles.cover}>
         <Image
           src={recipe.coverImage}
@@ -26,6 +30,11 @@ const RecipeCard: React.FC<RecipeCardProps> = ({ recipe, onClick }) => {
         <Text className={classnames(styles.categoryTag, styles[recipe.category])}>
           {recipe.categoryLabel}
         </Text>
+        {recipe.isNew && (
+          <View className={styles.newBadge}>
+            <Text className={styles.newBadgeText}>NEW</Text>
+          </View>
+        )}
         <Text className={styles.likes}>❤️ {recipe.likes}</Text>
       </View>
       <View className={styles.content}>

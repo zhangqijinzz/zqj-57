@@ -67,6 +67,7 @@ export interface Recipe {
   };
   likes: number;
   isShared: boolean;
+  isNew?: boolean;
 }
 
 export interface CountdownItem {
