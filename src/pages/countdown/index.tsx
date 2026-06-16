@@ -131,10 +131,14 @@ const CountdownPage: React.FC = () => {
   };
 
   useEffect(() => {
-    Taro.onPullDownRefresh(handlePullDownRefresh);
-    return () => {
-      Taro.offPullDownRefresh(handlePullDownRefresh);
-    };
+    if (typeof Taro.onPullDownRefresh === 'function') {
+      Taro.onPullDownRefresh(handlePullDownRefresh);
+      return () => {
+        if (typeof Taro.offPullDownRefresh === 'function') {
+          Taro.offPullDownRefresh(handlePullDownRefresh);
+        }
+      };
+    }
   }, []);
 
   const unlockedAchievements = achievements.filter((a) => a.isUnlocked).slice(0, 5);

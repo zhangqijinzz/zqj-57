@@ -66,10 +66,14 @@ const GamesPage: React.FC = () => {
   };
 
   useEffect(() => {
-    Taro.onPullDownRefresh(handlePullDownRefresh);
-    return () => {
-      Taro.offPullDownRefresh(handlePullDownRefresh);
-    };
+    if (typeof Taro.onPullDownRefresh === 'function') {
+      Taro.onPullDownRefresh(handlePullDownRefresh);
+      return () => {
+        if (typeof Taro.offPullDownRefresh === 'function') {
+          Taro.offPullDownRefresh(handlePullDownRefresh);
+        }
+      };
+    }
   }, []);
 
   const totalPlayCount = localGames.reduce((sum, g) => sum + g.playCount, 0);

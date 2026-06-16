@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, Button, ScrollView, Input } from '@tarojs/components';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, Button, ScrollView, Input, Image } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import classnames from 'classnames';
 import styles from './index.module.scss';
@@ -8,7 +8,7 @@ import { recipes } from '@/data/recipes';
 import { useAppStore } from '@/store/useAppStore';
 import type { Recipe, NightShiftStage } from '@/types';
 
-const stageOptions = [
+const stageOptions: { type: NightShiftStage; label: string; icon: string }[] = [
   { type: 'early', label: '夜班初期', icon: '🌆' },
   { type: 'mid', label: '夜班中期', icon: '🌙' },
   { type: 'late', label: '夜班后期', icon: '🌌' },
@@ -22,24 +22,24 @@ const categoryOptions = [
   { type: 'energy', label: '能量', icon: '⚡' },
 ];
 
+const stageTips: Record<NightShiftStage, string> = {
+  early: '💡 夜班刚开始，来杯提神饮品，开启精力充沛的夜晚',
+  mid: '💡 夜班中期，补充能量，保持状态',
+  late: '💡 夜班后期，注意补充营养，坚持就是胜利',
+  pre_sleep: '💡 即将下班，选择助眠食物，帮助你更好地休息',
+};
+
 const RecipesPage: React.FC = () => {
   const [activeStage, setActiveStage] = useState<NightShiftStage | 'all'>('all');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [filteredRecipes, setFilteredRecipes] = useState<Recipe[]>(recipes);
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareDescription, setShareDescription] = useState('');
+  const [shareImage, setShareImage] = useState<string>('');
   const [localRecipes, setLocalRecipes] = useState<Recipe[]>(recipes);
-  const { stageLabels } = useAppStore();
+  const { currentStage, stageLabels } = useAppStore();
 
-  useEffect(() => {
-    filterRecipes();
-  }, [activeStage, activeCategory]);
-
-  useDidShow(() => {
-    console.log('[RecipesPage] 页面显示');
-  });
-
-  const filterRecipes = () => {
+  const filterRecipes = useCallback(() => {
     let filtered = localRecipes;
 
     if (activeCategory !== 'all') {
@@ -59,7 +59,15 @@ const RecipesPage: React.FC = () => {
       filtered.length
     );
     setFilteredRecipes(filtered);
-  };
+  }, [activeStage, activeCategory, localRecipes]);
+
+  useEffect(() => {
+    filterRecipes();
+  }, [filterRecipes]);
+
+  useDidShow(() => {
+    console.log('[RecipesPage] 页面显示');
+  });
 
   const handleStageClick = (stage: NightShiftStage | 'all') => {
     console.log('[RecipesPage] 点击阶段:', stage);
@@ -80,6 +88,8 @@ const RecipesPage: React.FC = () => {
 
   const handleFabClick = () => {
     console.log('[RecipesPage] 点击分享按钮');
+    setShareImage('');
+    setShareDescription('');
     setShowShareModal(true);
   };
 
@@ -87,10 +97,49 @@ const RecipesPage: React.FC = () => {
     console.log('[RecipesPage] 取消分享');
     setShowShareModal(false);
     setShareDescription('');
+    setShareImage('');
+  };
+
+  const handleChooseImage = () => {
+    console.log('[RecipesPage] 选择图片');
+    
+    if (typeof Taro.chooseImage === 'function') {
+      Taro.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: ['album', 'camera'],
+        success: (res) => {
+          console.log('[RecipesPage] 选择图片成功:', res.tempFilePaths);
+          if (res.tempFilePaths && res.tempFilePaths.length > 0) {
+            setShareImage(res.tempFilePaths[0]);
+          }
+        },
+        fail: (err) => {
+          console.error('[RecipesPage] 选择图片失败:', err);
+          Taro.showToast({
+            title: '选择图片失败',
+            icon: 'none',
+          });
+        },
+      });
+    } else {
+      Taro.showToast({
+        title: '当前环境不支持选图',
+        icon: 'none',
+      });
+    }
   };
 
   const handleSubmitShare = () => {
-    console.log('[RecipesPage] 提交分享，描述:', shareDescription);
+    console.log('[RecipesPage] 提交分享，描述:', shareDescription, '图片:', shareImage);
+
+    if (!shareImage) {
+      Taro.showToast({
+        title: '请先选择图片',
+        icon: 'none',
+      });
+      return;
+    }
 
     if (!shareDescription.trim()) {
       Taro.showToast({
@@ -100,50 +149,35 @@ const RecipesPage: React.FC = () => {
       return;
     }
 
-    Taro.chooseImage({
-      count: 1,
-      success: (res) => {
-        console.log('[RecipesPage] 选择图片成功:', res.tempFilePaths);
-
-        const newRecipe: Recipe = {
-          id: Date.now().toString(),
-          name: '食堂分享',
-          description: shareDescription,
-          coverImage: res.tempFilePaths[0],
-          category: 'energy',
-          categoryLabel: '能量',
-          suitableStage: ['mid'],
-          suitableStageLabels: ['夜班中期'],
-          ingredients: [],
-          steps: [],
-          nutrition: { calories: 0, protein: 0, carbs: 0 },
-          author: {
-            name: '我',
-            avatar: 'https://picsum.photos/id/1005/200/200',
-            workplace: '我的工作单位',
-          },
-          likes: 0,
-          isShared: true,
-        };
-
-        setLocalRecipes([newRecipe, ...localRecipes]);
-        setShowShareModal(false);
-        setShareDescription('');
-
-        Taro.showToast({
-          title: '分享成功！',
-          icon: 'success',
-        });
+    const newRecipe: Recipe = {
+      id: Date.now().toString(),
+      name: '食堂分享',
+      description: shareDescription,
+      coverImage: shareImage,
+      category: 'energy',
+      categoryLabel: '能量',
+      suitableStage: [currentStage],
+      suitableStageLabels: [stageLabels[currentStage]],
+      ingredients: [],
+      steps: [],
+      nutrition: { calories: 0, protein: 0, carbs: 0 },
+      author: {
+        name: '我',
+        avatar: 'https://picsum.photos/id/1005/200/200',
+        workplace: '我的工作单位',
       },
-      fail: (err) => {
-        console.error('[RecipesPage] 选择图片失败:', err);
-        Taro.showToast({
-          title: '已取消',
-          icon: 'none',
-        });
-        setShowShareModal(false);
-        setShareDescription('');
-      },
+      likes: 0,
+      isShared: true,
+    };
+
+    setLocalRecipes([newRecipe, ...localRecipes]);
+    setShowShareModal(false);
+    setShareDescription('');
+    setShareImage('');
+
+    Taro.showToast({
+      title: '分享成功！',
+      icon: 'success',
     });
   };
 
@@ -156,23 +190,21 @@ const RecipesPage: React.FC = () => {
   };
 
   useEffect(() => {
-    Taro.onPullDownRefresh(handlePullDownRefresh);
-    return () => {
-      Taro.offPullDownRefresh(handlePullDownRefresh);
-    };
+    if (typeof Taro.onPullDownRefresh === 'function') {
+      Taro.onPullDownRefresh(handlePullDownRefresh);
+      return () => {
+        if (typeof Taro.offPullDownRefresh === 'function') {
+          Taro.offPullDownRefresh(handlePullDownRefresh);
+        }
+      };
+    }
   }, []);
 
-  const getStageTip = () => {
+  const getStageTip = (): string => {
     if (activeStage === 'all') {
       return '💡 选择当前夜班阶段，为你推荐最合适的食谱';
     }
-    const tips: {
-      early: '💡 夜班刚开始，来杯提神饮品，开启精力充沛的夜晚',
-      mid: '💡 夜班中期，补充能量，保持状态',
-      late: '💡 夜班后期，注意补充营养，坚持就是胜利',
-      pre_sleep: '💡 即将下班，选择助眠食物，帮助你更好地休息',
-    };
-    return tips[activeStage];
+    return stageTips[activeStage];
   };
 
   return (
@@ -256,17 +288,36 @@ const RecipesPage: React.FC = () => {
           <View className={styles.modalContent}>
             <Text className={styles.modalTitle}>分享食堂实拍</Text>
             <Text className={styles.modalDesc}>
-              分享你今天的宵夜/早餐，让更多工友看到</Text>
-            <View className={styles.uploadArea}>
-              <Text className={styles.uploadIcon}>📷</Text>
-              <Text className={styles.uploadText}>点击选择图片</Text>
-            </View>
+              分享你今天的宵夜/早餐，让更多工友看到
+            </Text>
+            
+            {shareImage ? (
+              <View className={styles.imagePreview} onClick={handleChooseImage}>
+                <Image
+                  src={shareImage}
+                  mode="aspectFill"
+                  className={styles.previewImage}
+                />
+                <View className={styles.changeImageBtn}>
+                  <Text className={styles.changeImageText}>更换图片</Text>
+                </View>
+              </View>
+            ) : (
+              <View className={styles.uploadArea} onClick={handleChooseImage}>
+                <Text className={styles.uploadIcon}>📷</Text>
+                <Text className={styles.uploadText}>点击选择图片</Text>
+                <Text className={styles.uploadHint}>支持拍照或从相册选择</Text>
+              </View>
+            )}
+            
             <Input
               className={styles.input}
-              placeholder="说点什么..."
+              placeholder="说点什么...（例如：今天食堂的宵夜超棒！）"
               value={shareDescription}
               onInput={(e) => setShareDescription(e.detail.value)}
+              maxlength={100}
             />
+            
             <View className={styles.actions}>
               <Button className={classnames(styles.btn, styles.cancel)} onClick={handleCancelShare}>
                 <Text>取消</Text>
